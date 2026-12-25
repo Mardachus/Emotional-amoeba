@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 Mardachus, Lumen and Aurelian */
+*{box-sizing:border-box}
+body{margin:auto;max-width:760px;padding:20px;background:#14111c;color:#f7eff6;font:16px/1.6 system-ui,sans-serif}
+h1,h2{font-family:Georgia,serif;font-weight:normal;color:#ffe0a9}h1{font-size:2rem;margin:.2em 0}h2{font-size:1.3rem;margin-top:1.4em}
+p.lede{color:#decde3}small{display:block;color:#c6b6cc}
+button,input,textarea,select{font:inherit;color:inherit;background:#292133;border:1px solid #56455e;border-radius:12px;padding:9px 13px}
+button{cursor:pointer;margin:4px 6px 4px 0}button:hover,button:focus{border-color:#efbf7d}
+input[type=text],input[type=password],textarea{width:100%}textarea{resize:vertical;background:#16121e}
+input[type=range]{width:100%;padding:0}
+label{display:block;margin:12px 0 4px;color:#decde3}
+details{border:1px solid #594459;background:#211a2a;border-radius:16px;padding:12px 16px;margin:12px 0}
+summary{cursor:pointer;color:#ffe0a9}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#20192a;padding:12px;border-radius:10px;max-height:40vh;overflow:auto}
+.card{background:#241d2d;border-radius:16px;padding:14px 16px;margin:12px 0}
+.feelings{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}.feelings button{margin:0}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
+.said{white-space:pre-wrap;background:#382536;border-radius:12px;padding:10px 14px}
+.amoeba{margin:8px 0 12px}
+.amoeba-view{display:block;width:100%;height:min(70vw,340px);margin:0 auto;touch-action:pan-y}
+.amoeba-caption{text-align:center;color:#ffe0a9;margin:4px 0}
+.amoeba ul{margin:6px 0 12px;padding-left:20px}
+.palette{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 4px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 6px;border-radius:999px;border:1px solid #3d3049;background:#1d1726;color:#c6b6cc;font-size:.88rem;opacity:.7}
+.chip.today{opacity:1;color:#f7eff6}
+.chip.now{border:2px solid #ffda9e;font-weight:700;color:#ffe0a9;opacity:1;box-shadow:0 0 12px #ffda9e55}
+.chip i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 calc(var(--glow,0)*10px) var(--a)}
+.chip i.spiky{border-radius:30%;transform:rotate(45deg)}.chip i.reaching{border-radius:50% 50% 50% 10%}
+[role=status]{color:#ffd491}
+footer{margin-top:32px;color:#c6b6cc;font-size:.9rem;border-top:1px solid #3d3049;padding-top:12px}
