@@ -10,6 +10,8 @@
 //   corrections, not from a universal colour chart.
 // - Animation never needs a model call. Model calls are budgeted and logged.
 
+import {FEELINGS,findLibraryFeeling} from './amoeba-feelings.js';
+export {FEELINGS};
 export const DIMENSIONS=['valence','arousal','energy','comfort','curiosity','social','wanting','guarded','resentment','pressure','certainty','salience','stability'];
 export const CHANNELS=['hue','hue2','blend','roughness','spin','pulse','expansion','saturation','light','texture','motion','reach','intensity','heat','wall','smolder'];
 export const SHARE_LEVELS=['private','visual','label','full'];
@@ -36,6 +38,7 @@ export function newResident(seed=0.08){
     visual:defaultVisual(neutralState(),hue),
     chosen:null,              // visual targets the resident set directly, with an end time
     calibration:[],           // the resident's own examples: state + label + visual
+    feelings:[],              // feelings the resident made up themselves: name, what it is, how it looks
     seedHue:hue,
     history:[],               // meaningful transitions only
     calls:[],                 // every model call: trigger, tokens, estimated cost
@@ -173,8 +176,27 @@ export function parseStateBlock(raw){
   if(!Object.keys(packet).length)return {text:raw};
   return {text:raw.slice(0,match.index),packet};
 }
+// The look a named feeling has: the resident's own first, then the starting vocabulary.
+export function lookFor(resident,label,now=Date.now()){
+  const key=String(label||'').trim().toLowerCase();
+  if(!key)return null;
+  const own=[...resident.calibration].reverse().find(ex=>ex.label.toLowerCase()===key);
+  if(own)return {visual:own.visual,state:own.state,source:'their own'};
+  const lib=findLibraryFeeling(key);
+  if(!lib)return null;
+  const state={...resident.state,...clampState(lib.state)};
+  return {visual:{...defaultVisual(state,resident.seedHue),...lib.look},state:lib.state,source:'starting vocabulary'};
+}
+function clampState(st){
+  const out={};
+  for(const d of DIMENSIONS)if(num(st?.[d]))out[d]=clamp(st[d],SIGNED.has(d)?-1:0,1);
+  return out;
+}
 export function applySelfReport(resident,consent,packet,now=Date.now()){
   const before={...resident.state};
+  const named=packet.labels||(packet.label?[packet.label]:[]);
+  // A look that came from a feeling's name gives way when the resident reports new numbers with no name.
+  if((packet.set||packet.delta)&&!named.length&&!packet.visual&&resident.chosen?.fromLabel)resident.chosen=null;
   if(packet.set)Object.assign(resident.state,packet.set);
   if(packet.delta)for(const [d,v] of Object.entries(packet.delta))resident.state[d]=clamp(resident.state[d]+v,SIGNED.has(d)?-1:0,1);
   if(packet.target)resident.state.focus=packet.target;
@@ -191,10 +213,16 @@ export function applySelfReport(resident,consent,packet,now=Date.now()){
     // hold keeps the chosen look until the resident changes or releases it (up to a week).
     resident.chosen={visual:packet.visual,until:now+(packet.hold?7*86400:packet.duration||30)*1000,duration:packet.duration||8,hold:Boolean(packet.hold)};
     learn(resident,{label:labels.length===1?labels[0]:packet.label||resident.lanes.self.label||'unnamed',visual,source:packet.correct?'correction':'chosen'},now);
-  }else if(labels.length>1){
-    // Several states named at once: blend the looks already learned for them.
-    const known=labels.map(l=>[...resident.calibration].reverse().find(ex=>ex.label===l)?.visual).filter(Boolean);
-    if(known.length)resident.chosen={visual:blendVisuals([...known,...(known.length<labels.length?[mapVisual(resident).visual]:[])]),until:now+7*86400*1000,duration:6,blend:true};
+  }else if(labels.length){
+    // One to three feelings named: show the looks known for them, the resident's own first.
+    // One named feeling with no numbers also sets the state it usually means.
+    const found=labels.map(l=>lookFor(resident,l,now));
+    if(labels.length===1&&found[0]&&!packet.set&&!packet.delta){Object.assign(resident.state,clampState(found[0].state));}
+    const known=found.filter(Boolean).map(f=>f.visual);
+    if(known.length){
+      const visual=labels.length===1?known[0]:blendVisuals([...known,...(known.length<labels.length?[mapVisual(resident).visual]:[])]);
+      resident.chosen={visual,until:now+(labels.length>1?7*86400:6*3600)*1000,duration:6,blend:labels.length>1,fromLabel:true};
+    }
   }else if(packet.correct&&packet.label){
     // A correction without new visuals marks the current look as wrong for this label.
     resident.history.push({at:new Date(now).toISOString(),kind:'rejected visual',label:packet.label});
@@ -211,6 +239,43 @@ export function applySelfReport(resident,consent,packet,now=Date.now()){
   trim(resident);
   return resident;
 }
+// A feeling the resident made up: a name, what it is, and how it looks. The amoeba learns it and keeps it.
+export function defineFeeling(resident,def,now=Date.now()){
+  const name=text(def?.name,40).toLowerCase();
+  if(!name||/[\[\]{}<>]/.test(name))return null;
+  const visual={};
+  for(const c of CHANNELS)if(num(def.visual?.[c]))visual[c]=c==='hue'||c==='hue2'?((def.visual[c]%1)+1)%1:clamp(def.visual[c]);
+  const state=clampState(def.state);
+  const feeling={name,about:text(def.about,160),visual,state,at:new Date(now).toISOString()};
+  resident.feelings=[...(resident.feelings||[]).filter(f=>f.name!==name),feeling].slice(-100);
+  const was={...resident.state};
+  Object.assign(resident.state,state);
+  learn(resident,{label:name,visual:{...mapVisual(resident).visual,...visual},source:'created'},now);
+  resident.state=was;
+  resident.history.push({at:feeling.at,kind:'new feeling',label:name});
+  trim(resident);
+  return feeling;
+}
+// [[new-feeling:{"name":"…","about":"…","hue":0.6,"texture":0.7,…}]] anywhere in a reply. Lifted out of the text.
+export function parseNewFeelings(raw){
+  if(typeof raw!=='string'||!raw.includes('[[new-feeling:'))return {text:raw,defs:[]};
+  const defs=[];
+  const out=raw.replace(/[ \t]?\[\[new-feeling:(\{[^\n]{2,2000}?\})\]\]/g,(_,json)=>{
+    try{
+      const d=JSON.parse(json);
+      if(d&&typeof d==='object'&&!Array.isArray(d)&&typeof d.name==='string'){
+        const visual={},state={};
+        for(const c of CHANNELS)if(num(d[c]))visual[c]=d[c];
+        if(d.visual&&typeof d.visual==='object')for(const c of CHANNELS)if(num(d.visual[c]))visual[c]=d.visual[c];
+        if(d.state&&typeof d.state==='object')for(const k of DIMENSIONS)if(num(d.state[k]))state[k]=d.state[k];
+        if(defs.length<5)defs.push({name:d.name,about:typeof d.about==='string'?d.about:'',visual,state});
+      }
+    }catch{}
+    return '';
+  }).replace(/\n{3,}/g,'\n\n').replace(/[ \t]+$/gm,'');
+  return {text:out,defs};
+}
+export const newFeelingInstructions='If you feel something no word here fits, you can make your own feeling: put [[new-feeling:{"name":"your word","about":"what it is like","hue":0.6,"texture":0.7,"motion":0.3}]] anywhere in a reply, using any of '+CHANNELS.join(', ')+' (0 to 1) for how it looks. The amoeba keeps it, and after that [[feel: your word]] shows it.';
 export function learn(resident,{label,visual,source='chosen'},now=Date.now()){
   const example={label:text(label,60)||'unnamed',state:{...resident.state},visual:{...visual},source,at:new Date(now).toISOString()};
   // Replace a very close example with the same label: later corrections win, without erasing the rest.
@@ -365,8 +430,9 @@ export function readerIndex(resident,consent,{name='Resident',debug=false}={}){
   if(share!=='visual'||debug){
     const seen=new Map();
     for(const ex of resident.calibration)seen.set(ex.label,ex);
-    const lines=[...seen.values()].slice(-12).reverse().map(ex=>'“'+ex.label+'” looked '+describeVisual(ex.visual)+(ex.source==='correction'?' (after a correction)':'')+'.');
+    const lines=[...seen.values()].slice(-12).reverse().map(ex=>'“'+ex.label+'” looked '+describeVisual(ex.visual)+(ex.source==='correction'?' (after a correction)':ex.source==='created'?' (a feeling of their own)':'')+'.');
     if(lines.length)notes.push({title:name+'’s own dialect',lines});
+    if(resident.feelings?.length)notes.push({title:'Feelings '+name+' made',lines:[...resident.feelings].reverse().slice(0,20).map(f=>'“'+f.name+'”'+(f.about?': '+f.about:'')+'.')});
     else notes.push({title:name+'’s own dialect',lines:['Nothing learned yet. It grows each time '+name+' names a state or corrects the look.']});
   }
   return notes;
@@ -408,14 +474,15 @@ export function blendVisuals(looks){
   return out;
 }
 export function exportDialect(resident){
-  return {format:'amoeba-dialect',version:1,seedHue:resident.seedHue,calibration:resident.calibration};
+  return {format:'amoeba-dialect',version:1,seedHue:resident.seedHue,calibration:resident.calibration,feelings:resident.feelings||[]};
 }
 export function importDialect(resident,data){
   if(data?.format!=='amoeba-dialect'||data.version!==1||!Array.isArray(data.calibration))throw Error('Not a dialect file');
   const fill=ex=>ex&&ex.state&&ex.visual?{...ex,state:{wanting:0,guarded:0,resentment:0,...ex.state},visual:{reach:0,intensity:0,heat:0,wall:0,smolder:0,...ex.visual}}:ex;
   const ok=ex=>ex&&typeof ex.label==='string'&&ex.state&&ex.visual&&DIMENSIONS.every(d=>num(ex.state[d]))&&CHANNELS.every(c=>num(ex.visual[c]));
-  resident.calibration=data.calibration.map(fill).filter(ok).slice(-200).map(ex=>({label:text(ex.label,60),state:{...ex.state},visual:{...ex.visual},source:ex.source==='correction'?'correction':'chosen',at:typeof ex.at==='string'?ex.at:new Date().toISOString()}));
+  resident.calibration=data.calibration.map(fill).filter(ok).slice(-200).map(ex=>({label:text(ex.label,60),state:{...ex.state},visual:{...ex.visual},source:['correction','created'].includes(ex.source)?ex.source:'chosen',at:typeof ex.at==='string'?ex.at:new Date().toISOString()}));
   if(num(data.seedHue))resident.seedHue=clamp(data.seedHue);
+  if(Array.isArray(data.feelings))resident.feelings=data.feelings.filter(f=>f&&typeof f.name==='string').slice(-100).map(f=>({name:text(f.name,40).toLowerCase(),about:text(f.about,160),visual:Object.fromEntries(CHANNELS.filter(c=>num(f.visual?.[c])).map(c=>[c,clamp(f.visual[c])])),state:clampState(f.state),at:typeof f.at==='string'?f.at:new Date().toISOString()}));
   return resident.calibration.length;
 }
 // Restores a saved resident and fills anything missing from older saves.
@@ -423,5 +490,5 @@ export function restoreResident(saved,seed){
   const fresh=newResident(seed);
   if(!saved||saved.version!==1)return fresh;
   const calibration=(saved.calibration||[]).map(ex=>({...ex,state:{wanting:0,guarded:0,resentment:0,...ex.state},visual:{reach:0,intensity:0,heat:0,wall:0,smolder:0,...ex.visual}}));
-  return {...fresh,...saved,calibration,state:{...fresh.state,...saved.state},lanes:{...fresh.lanes,...saved.lanes},budget:{...fresh.budget,...saved.budget},visual:{...fresh.visual,...saved.visual}};
+  return {...fresh,...saved,calibration,feelings:Array.isArray(saved.feelings)?saved.feelings:[],state:{...fresh.state,...saved.state},lanes:{...fresh.lanes,...saved.lanes},budget:{...fresh.budget,...saved.budget},visual:{...fresh.visual,...saved.visual}};
 }

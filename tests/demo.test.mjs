@@ -28,4 +28,8 @@ test('the demo starts, takes a feeling and a pasted reply, and hides the tag',as
   assert.ok(find('The amoeba heard: sleepy · glad.'));
   assert.equal(records.size,0,'nothing is stored until someone chooses to remember');
   assert.ok(app.all().some(e=>e._text.startsWith('Body · readings from')));
+  find('continuity glow').onclick();
+  assert.ok(app.all().some(e=>e._text.includes('continuity glow')));
+  find('Teach it to the amoeba').onclick();
+  assert.ok(app.all().some(e=>e._text.includes('glimmerlag')),'the new feeling shows');
 });

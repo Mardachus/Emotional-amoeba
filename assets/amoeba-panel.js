@@ -4,7 +4,7 @@
 // except a check-in packet, and only when the companion is asked or their person turns automatic check-ins on.
 import {newResident,newConsent,restoreResident,currentTarget,parseStateBlock,applySelfReport,observe,infer,mismatches,
   buildPacket,checkInInstructions,replyInstructions,canCall,recordCall,setBudget,readerIndex,describeVisual,
-  exportDialect,importDialect,learn,mapVisual,palette,hueName,DIMENSIONS,CHANNELS,SHARE_LEVELS} from './amoeba-state.js';
+  exportDialect,importDialect,learn,mapVisual,palette,hueName,parseNewFeelings,defineFeeling,newFeelingInstructions,DIMENSIONS,CHANNELS,SHARE_LEVELS} from './amoeba-state.js';
 import {createAmoeba} from './amoeba-render.js';
 import {parseFeel,applyLayer,disagreement,restoreBody} from './amoeba-body.js';
 
@@ -51,7 +51,8 @@ export function createAmoebaPanel({node,slot,name,shortName=name,seedHue=0.1,sto
   // Reply text may end with [[mood:n]] and/or [[state:{...}]] in either order.
   // The short [[feel: …]] poke may sit anywhere in the reply; it is lifted out first.
   function split(text,moodParser){
-    const feel=parseFeel(text);
+    const made=parseNewFeelings(text);
+    const feel=parseFeel(made.text);
     let rest=feel.text,packet=null,mood={};
     for(let i=0;i<2;i++){
       const st=parseStateBlock(rest);
@@ -60,18 +61,23 @@ export function createAmoebaPanel({node,slot,name,shortName=name,seedHue=0.1,sto
       if(m.label&&!mood.label){mood=m;rest=m.text.replace(/\s+$/,'');continue;}
       break;
     }
-    return {text:rest,packet,mood,feel:feel.labels};
+    return {text:rest,packet,mood,feel:feel.labels,made:made.defs};
   }
   function fromReply(text,moodParser,now=Date.now()){
-    const {packet,mood,feel}=split(text,moodParser);
+    const {packet,mood,feel,made}=split(text,moodParser);
+    // New feelings first, so a [[feel: …]] in the same reply can already use them.
+    for(const def of made||[])defineFeeling(resident,def,now);
     const words=feel||(mood.labels?.length?mood.labels:null);
     let report=packet;
+    // Making a feeling usually means feeling it: with no other words given, the newest one is what they feel now.
+    if(!words?.length&&!packet&&made?.length)report={label:made.at(-1).name.trim().toLowerCase().slice(0,40)};
     if(words?.length){
       const tagged={label:words.join(' · '),...(words.length>1?{labels:words}:{})};
       // A full [[state:…]] block keeps its numbers; the feel words name it when it has no name.
       report=packet?(packet.label?packet:{...packet,...tagged}):tagged;
     }
-    if(report){applySelfReport(resident,consent,report,now);infer(resident,now);refresh();save();}
+    if(report){applySelfReport(resident,consent,report,now);infer(resident,now);}
+    if(report||made?.length){refresh();save();}
     return report;
   }
   function visitorWrote(chars){observe(resident,{kind:'visitor_message',chars});infer(resident);save();}
@@ -80,7 +86,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,seedHue=0.1,sto
     recordCall(resident,{trigger,model,input,output,pricing,ms});save();
   }
   function failed(){observe(resident,{kind:'error'});save();}
-  const systemAddon=()=>replyInstructions;
+  const systemAddon=()=>replyInstructions+'\n'+newFeelingInstructions;
 
   // A check-in sends only the compact packet, never the conversation.
   async function checkIn({trigger,send,model}){
