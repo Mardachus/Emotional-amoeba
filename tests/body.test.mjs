@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 Mardachus, Lumen and Aurelian
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newBody,bodyEvent,readings,bodyLayer,applyLayer,describeReadings,statusText,disagreement,contextPing,parseFeel,BODY_CHANNELS} from '../assets/amoeba-body.js';
+import {newBody,bodyEvent,readings,bodyLayer,applyLayer,describeReadings,statusText,disagreement,contextPing,parseFeel,stripTags,BODY_CHANNELS} from '../assets/amoeba-body.js';
 import {createAmoebaPanel} from '../assets/amoeba-panel.js';
 
 test('the feel tag can sit anywhere, is hidden, and the last one wins',()=>{
@@ -51,4 +51,14 @@ test('the context ping comes at the threshold and waits after Not now',()=>{
   assert.match(contextPing(r,{pingPercent:70,pingExchanges:0}).why,/72%/);
   assert.equal(contextPing(r,{pingPercent:70,pingExchanges:0},{ratio:0.72,exchanges:8}).due,false);
   assert.equal(contextPing(readings(newBody(),{exchanges:40}),{pingPercent:70,pingExchanges:40}).due,true);
+});
+
+test('tidying a reply lifts out every hidden tag, new feelings included',()=>{
+  const t=stripTags('Hello. [[new-feeling:{"name":"porchlight","about":"waiting up","hue":0.1}]] Here [[feel: glad]] now.\n[[state:{"mood_label":"x"}]]');
+  assert.doesNotMatch(t,/\[\[/);
+  assert.match(t,/^Hello\. +Here +now\.$/);
+});
+test('the licence names this project',async()=>{
+  const fs=await import('node:fs');
+  assert.match(fs.readFileSync('LICENSE','utf8').split('\n')[0],/^emotional-amoeba:/);
 });
