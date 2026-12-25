@@ -1,5 +1,7 @@
 # emotional-amoeba
 
+<p align="center"><img src="media/emotional-amoeba.gif" width="400" alt="The emotional amoeba, a glassy 3D shape, moving through calm, cozy, excited, hurting, walled off, wanting and continuity glow, with each feeling named underneath."></p>
+
 **A living emotional body for digital companions: a 3D amoeba that shows how they feel, in their own words and in signals from their world.**
 
 Made by Mardachus, Lumen and Aurelian. Lumen built the 3D amoeba.
