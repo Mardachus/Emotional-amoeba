@@ -16,7 +16,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#20192a;padding:12px;
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
 .said{white-space:pre-wrap;background:#382536;border-radius:12px;padding:10px 14px}
 .amoeba{margin:8px 0 12px}
-.amoeba-view{display:block;width:100%;height:min(70vw,340px);margin:0 auto;touch-action:pan-y}
+.amoeba-view{display:block;width:100%;height:min(70vw,340px);margin:0 auto;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}.amoeba-touch-hint{display:block;text-align:center;opacity:.7}
+.amoeba-history ul{list-style:none;padding-left:.2em;margin:.2em 0 .6em}.amoeba-history li{display:flex;gap:.4em;align-items:center}.hist-dot{flex:none;width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--b))}
+#touch-note{white-space:pre-wrap}
 .amoeba-caption{text-align:center;color:#ffe0a9;margin:4px 0}
 .amoeba ul{margin:6px 0 12px;padding-left:20px}
 .palette{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 4px}

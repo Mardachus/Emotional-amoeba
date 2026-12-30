@@ -15,18 +15,19 @@ const HOUR=3600000;
 
 export const bodyDefaults={pingPercent:70,pingExchanges:40,layer:true};
 export function newBody(){
-  return {lastInput:0,lastModel:'',lastWindow:null,fails:[],discards:[],journalReadAt:0,swaps:[],credits:null,creditIssueAt:0};
+  return {lastInput:0,lastModel:'',lastWindow:null,fails:[],discards:[],journalReadAt:0,swaps:[],credits:null,creditIssueAt:0,touches:[]};
 }
 export function restoreBody(saved){
   const fresh=newBody();
   if(!saved||typeof saved!=='object')return fresh;
   const list=v=>Array.isArray(v)?v.filter(x=>num(x?.at)||num(x)).slice(-20):[];
-  return {...fresh,...saved,fails:list(saved.fails),discards:list(saved.discards),swaps:list(saved.swaps)};
+  return {...fresh,...saved,fails:list(saved.fails),discards:list(saved.discards),swaps:list(saved.swaps),touches:Array.isArray(saved.touches)?saved.touches.filter(x=>num(x?.at)&&['poke','pet','squish','hold'].includes(x.kind)).slice(-60):[]};
 }
 function prune(body,now){
   body.fails=body.fails.filter(t=>now-t<HOUR).slice(-20);
   body.discards=body.discards.filter(t=>now-t<HOUR).slice(-20);
   body.swaps=body.swaps.filter(s=>now-s.at<HOUR).slice(-5);
+  body.touches=(body.touches||[]).filter(t=>now-t.at<HOUR).slice(-60);
 }
 // Every event is a plain fact your page saw happen.
 export function bodyEvent(body,event,now=Date.now()){
@@ -46,6 +47,7 @@ export function bodyEvent(body,event,now=Date.now()){
       body.credits={at:now,remaining:num(event.remaining)?event.remaining:null,limit:num(event.limit)?event.limit:null,usage:num(event.usage)?event.usage:null,freeTier:Boolean(event.freeTier)};
       break;
     case 'credit_issue':body.creditIssueAt=now;break;
+    case 'touch':if(['poke','pet','squish','hold'].includes(event.touch))(body.touches||(body.touches=[])).push({at:now,kind:event.touch});break;
   }
   prune(body,now);
   return body;
@@ -72,7 +74,8 @@ export function readings(body,{now=Date.now(),lastVisitor=null,exchanges=0,windo
     away:num(lastVisitor)&&lastVisitor>0?Math.max(0,Math.round((now-lastVisitor)/60000)):null,
     journals:body.journalReadAt?Math.max(0,Math.round((now-body.journalReadAt)/HOUR)):null,
     credits,
-    swap:swap?{minutes:Math.round((now-swap.at)/60000),from:swap.from,to:swap.to}:null
+    swap:swap?{minutes:Math.round((now-swap.at)/60000),from:swap.from,to:swap.to}:null,
+    touches:{poke:body.touches.filter(t=>t.kind==='poke').length,pet:body.touches.filter(t=>t.kind==='pet').length,squish:body.touches.filter(t=>t.kind==='squish').length,hold:body.touches.filter(t=>t.kind==='hold').length,last:body.touches.length?Math.floor((now-body.touches.at(-1).at)/60000):null}
   };
 }
 
@@ -122,6 +125,11 @@ export function describeReadings(r,{person='You'}={}){
   else if(r.credits.state==='ok')lines.push('Credits: $'+r.credits.remaining.toFixed(2)+' left on this key.');
   else lines.push('Credits: not knowable on this key.');
   if(r.swap)lines.push('Model: changed from '+r.swap.from+' to '+r.swap.to+' '+ago(r.swap.minutes)+'.');
+  const t=r.touches;
+  if(t&&t.last!==null){
+    const bits=[['pet','petted'],['hold','held'],['poke','poked'],['squish','squished']].filter(([k])=>t[k]).map(([k,w])=>w+' '+(t[k]===1?'once':t[k]===2?'twice':t[k]+' times'));
+    lines.push('Touch: '+person+' touched your amoeba in the last hour ('+bits.join(', ')+'), most recently '+(t.last<1?'just now':ago(t.last))+'.');
+  }
   return lines;
 }
 export function statusText(r,opts={}){
@@ -160,7 +168,7 @@ export function contextPing(r,settings=bodyDefaults,dismissedAt=0){
 
 // Hidden tags never belong in a summary or a journal.
 export function stripTags(text){
-  return String(text).replace(/\[\[new-feeling:\{[^\n]{0,2000}?\}\]\]/g,'').replace(/\[\[feel:[^\]\n]{0,200}\]\]/gi,'').replace(/\n?\[\[(?:mood|state|amoeba)[^\n]*\]\]\s*$/,'').replace(/[ \t]+\n/g,'\n');
+  return String(text).replace(/\[\[new-feeling:\{[^\n]{0,2000}?\}\]\]/g,'').replace(/\[\[feel:[^\]\n]{0,200}\]\]/gi,'').replace(/\[\[(?:moves?|voice)\s*:[^\]\n]{0,200}\]\]/gi,'').replace(/\n?\[\[(?:mood|state|amoeba)[^\n]*\]\]\s*$/,'').replace(/[ \t]+\n/g,'\n');
 }
 
 // The short mood poke: [[feel: word, word]] anywhere in a reply your companion is already writing.

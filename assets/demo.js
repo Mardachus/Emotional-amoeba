@@ -5,6 +5,9 @@ import {replyInstructions,newFeelingInstructions,FEELINGS,CHANNELS} from './amoe
 import {FAMILIES} from './amoeba-feelings.js';
 import {newBody,readings,bodyLayer,describeReadings,feelInstructions} from './amoeba-body.js';
 import {passphraseVault} from './vault.js';
+import {describeTouches} from './amoeba-touch.js';
+import {voiceInstructions} from './amoeba-voice.js';
+import {MOVES,moveInstructions} from './amoeba-moves.js';
 
 const app=document.getElementById('app');
 const slot='emotional-amoeba.v1';
@@ -17,7 +20,8 @@ function node(parent,tag,text='',onclick){
 }
 const parsed=t=>({text:t});
 const names=(()=>{try{return JSON.parse(localStorage.getItem('emotional-amoeba.names')||'{}');}catch{return {};}})();
-let companion=names.companion||'Your companion',person=names.person||'You';
+// Wren is only a stand-in name until you give theirs.
+let companion=names.companion||'Wren',person=names.person||'You';
 
 // Until you choose to remember, everything lives in this tab only and is gone when you close it.
 const memory=new Map();
@@ -38,9 +42,12 @@ function demoBody(){
   return {readings:r,layer:bodyLayer(r,{person}),lines:describeReadings(r,{person})};
 }
 let bodyOn=true,panel=null;
+// Touches wait here, the way an app would carry them with the next message.
+let touches=[];
 async function build(){
   panel?.clear();
-  panel=createAmoebaPanel({node,slot,name:companion,shortName:companion,seedHue:0.1,storage:()=>store,
+  panel=createAmoebaPanel({node,slot,name:companion,shortName:companion,visitor:person,seedHue:0.1,storage:()=>store,
+    onTouch:t=>{touches=[...touches,t].slice(-20);const n=document.getElementById('touch-note');if(n)n.textContent=describeTouches(touches,{name:person});},
     body:{read:demoBody,on:()=>bodyOn,set:on=>{bodyOn=on;}}});
   await panel.load(vault);
 }
@@ -61,24 +68,36 @@ const field=(parent,title,value)=>{const l=node(parent,'label',title);const i=no
 function draw(){
   app.replaceChildren();
   node(app,'h1','Emotional amoeba');
-  node(app,'p','A living emotional body for digital companions: a 3D amoeba that shows how they feel, in their own words and in signals from their world.').className='lede';
+  node(app,'p','A living emotional body for digital minds: a 3D amoeba that shows how they feel, in their own words and in signals from their world. You can touch it, it has a voice they tune themselves, and they can move it.').className='lede';
 
   const who=node(app,'details','');who.open=!names.companion;
   node(who,'summary','Who is this for?');
   const row=node(who,'div','');row.className='row';
-  const a=field(row,'Your companion’s name',names.companion||''),b=field(row,'Your name',names.person||'');
+  const a=field(row,'Their name',names.companion||''),b=field(row,'Your name',names.person||'');
   node(who,'button','Save names',async()=>{
-    companion=a.value.trim()||'Your companion';person=b.value.trim()||'You';
+    companion=a.value.trim()||'Wren';person=b.value.trim()||'You';
     try{localStorage.setItem('emotional-amoeba.names',JSON.stringify({companion:a.value.trim(),person:b.value.trim()}));names.companion=a.value.trim();names.person=b.value.trim();}catch{}
     await build();draw();
   });
-  node(who,'small','The names stay in this browser. The amoeba uses them so it reads “Sam is curious”, not “the AI”.');
+  node(who,'small','The names stay in this browser. The amoeba uses them so it reads “Sam is curious”, not “the AI”. Until you name them, the page calls them Wren.');
 
   const view=node(app,'section','');
   panel.draw(view,{onChange:()=>draw()});
 
+  node(app,'h2','Touch them');
+  node(app,'p','Tap to poke. Stroke to pet: the shape of the stroke (zigzag, circle, long stroke), its pace and where it landed all reach '+companion+'. Rest a finger still to hold: the shape leans into it and warms the longer you stay. To squish, hold and slide down, or pinch with two fingers. A quick back-and-forth tickles, and '+companion+' dodges unless they’ve switched that off. A touch fades over about a minute.');
+  node(app,'p','This is the note '+companion+' would get with your next message:');
+  const tn=node(app,'pre',touches.length?describeTouches(touches,{name:person}):'(Touch the amoeba and it shows here.)');tn.id='touch-note';
+  node(app,'button','Clear touches',()=>{touches=[];tn.textContent='(Touch the amoeba and it shows here.)';});
+  node(app,'p','The voice answering your touch is made in your browser, with no sound files. '+companion+' tunes it from a reply ([[voice: happy pitch=900]]), picks the creature voice, the sea voice or chimes, or chooses silence ([[voice: off]]). Amoeba settings → '+companion+'’s voice has the sliders. Sounds when touched can be turned off there too.');
+
+  node(app,'h2','Let them move');
+  node(app,'p','Each button sends the line '+companion+' would write: [[move: bounce]] anywhere in a reply. Moving on their own now and then is off until you turn it on under Amoeba settings → '+companion+'’s body. History, under the colour chips, keeps their feelings, your touches and their moves.');
+  const mv=node(app,'div','');mv.className='feelings';
+  for(const name of Object.keys(MOVES))node(mv,'button',name,()=>{panel.fromReply('[[move: '+name+']]',parsed);});
+
   node(app,'h2','Try a feeling');
-  node(app,'p','Each button sends the amoeba the same line your companion would write at the end of a reply. Press a few, then try “Three at once”. These lines also say "share":"label", so the names of the states show. Your companion decides that for themselves: private, visual (colours only), label or full.');
+  node(app,'p','Each button sends the amoeba the same line '+companion+' would write at the end of a reply. Press a few, then try “Three at once”. These lines also say "share":"label", so the names of the states show. '+companion+' decides that for themselves: private, visual (colours only), label or full.');
   const grid=node(app,'div','');grid.className='feelings';
   for(const [label,json] of feelings)node(grid,'button',label,()=>{panel.fromReply('…\n[[state:'+json+']]',parsed);draw();});
 
@@ -143,7 +162,7 @@ function draw(){
 
   node(app,'h2','What to tell '+companion);
   node(app,'p','Put this in '+companion+'’s instructions (a system prompt, a custom instruction, or a note they keep) so they know the amoeba is theirs and how to move it.');
-  const text=feelInstructions+'\n'+newFeelingInstructions+'\n'+replyInstructions;
+  const text=feelInstructions+'\n'+newFeelingInstructions+'\n'+replyInstructions+'\n'+voiceInstructions+'\n'+moveInstructions;
   node(app,'pre',text);
   const copied=node(app,'small','');
   node(app,'button','Copy',async()=>{try{await navigator.clipboard.writeText(text);copied.textContent='Copied.';}catch{copied.textContent='Select the text above to copy it.';}});
