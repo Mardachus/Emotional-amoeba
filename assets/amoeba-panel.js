@@ -6,7 +6,7 @@ import {newResident,newConsent,restoreResident,currentTarget,parseStateBlock,app
   buildPacket,checkInInstructions,replyInstructions,canCall,recordCall,setBudget,readerIndex,describeVisual,
   exportDialect,importDialect,learn,mapVisual,palette,hueName,parseNewFeelings,defineFeeling,newFeelingInstructions,DIMENSIONS,CHANNELS,SHARE_LEVELS} from './amoeba-state.js';
 import {createAmoeba} from './amoeba-render.js';
-import {classify,touchMood,soundFor,soundWord,creatureWord,seaWord,createVoice,strokeShape,paceOf,whereOf,describeTouch} from './amoeba-touch.js';
+import {classify,touchMood,soundFor,createSustain,soundWord,creatureWord,seaWord,createVoice,strokeShape,paceOf,whereOf,describeTouch} from './amoeba-touch.js';
 import {createVoiceMotor,parseVoiceTags,voiceInstructions,VOICE_SPEC,DEFAULT_TABLE,SEA_TABLE} from './amoeba-voice.js';
 import {parseFeel,applyLayer,disagreement,restoreBody} from './amoeba-body.js';
 import {MOVES,parseMoveTags,moveInstructions,habitMove,nextHabitAt,isTickle,historyEntries,byDay} from './amoeba-moves.js';
@@ -15,7 +15,7 @@ import {MOVES,parseMoveTags,moveInstructions,habitMove,nextHabitAt,isTickle,hist
 // They move the shape as their own layer and never replace what the companion says.
 // onTouch: called with {kind,at,ms,mood} each time the visitor pokes, pets or squishes the shape.
 export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your person',seedHue=0.1,storage=()=>globalThis.localStorage,body=null,onTouch=null}){
-  const soundSlot=slot+'.sound';
+  const soundSlot=slot+'.sound',buzzSlot=slot+'.buzz';
   const soundOn=()=>{try{return storage().getItem(soundSlot)!=='off';}catch{return true;}};
   let vault=null,resident=newResident(seedHue),consent=newConsent(),canvas=null,renderer=null,debug=false,note='',saving=Promise.resolve();
   // The resident's voice: which one answers touch (their creature voice, sea voice or the chimes), whether they have chosen
@@ -197,8 +197,14 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
   // current mood and is passed on with the next message. Touch itself never changes the mood.
   function wireTouch(c){
     if(!c.addEventListener)return;
-    const voice=createVoice(),clock=()=>globalThis.performance?.now?.()??Date.now();
-    let g=null,holdTimer=null,humTimer=null,lastPurr=0,lastDodge=-1e9;
+    const voice=createVoice(),bed=createSustain(),clock=()=>globalThis.performance?.now?.()??Date.now();
+    let g=null,holdTimer=null,humTimer=null,buzzTimer=null,lastPurr=0,lastDodge=-1e9,taps=null;
+    // While the finger keeps touching, the sound and a soft heartbeat buzz keep going until it lets go.
+    const buzzOn=()=>{try{return storage().getItem(buzzSlot)!=='off';}catch{return true;}};
+    const bedStart=kind=>{if(soundOn()&&!voiceSilent)bed.start(kind,touchMood(resident.state));};
+    const buzz=kind=>{clearInterval(buzzTimer);if(!buzzOn()||!globalThis.navigator?.vibrate)return;
+      const pattern=kind==='purr'?[12,40,12,40,12]:[24,130,16];
+      const beat=()=>{try{globalThis.navigator.vibrate(pattern);}catch{}};beat();buzzTimer=setInterval(()=>{if(g)beat();else clearInterval(buzzTimer);},kind==='purr'?420:1100);buzzTimer?.unref?.();};
     // Which feeling the voice answers in: their own named feeling if they gave it a voice, else the nearest of the five.
     const feelingNow=()=>{const self=resident.lanes.self,label=String(self?.labels?.[0]||self?.label||'').toLowerCase();return active().table[label]?label:touchMood(resident.state);};
     const sound=kind=>{
@@ -215,19 +221,29 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
     const roughNow=()=>renderer?.now?.().roughness??0;
     const end=(e,cancelled)=>{
       pointers.delete(e?.pointerId);
-      clearTimeout(holdTimer);clearInterval(humTimer);
+      clearTimeout(holdTimer);
       if(!g||pointers.size)return;
+      clearInterval(humTimer);clearInterval(buzzTimer);bed.stop();try{globalThis.navigator?.vibrate?.(0);}catch{}
       const t=g;g=null;touching=false;
       if(t.mode==='squish')renderer?.press(null,false);
-      if(t.mode==='hold')renderer?.lean(null,false);
+      if(t.mode==='hold'||t.mode==='scritch')renderer?.lean(null,false);
       const ms=clock()-t.t;
-      const kind=cancelled&&!t.mode?null:classify({ms,moved:t.moved,held:t.mode==='hold',squished:t.mode==='squish'});
+      const kind=cancelled&&!t.mode?null:classify({ms,moved:t.moved,held:t.mode==='hold',squished:t.mode==='squish',mode:t.mode});
       let heard=t.heard||'';
       if(kind==='poke'){renderer?.poke(t.dir);heard=sound('poke');}
       if(kind==='pet'&&!t.petted)heard=sound('pet');
       if(!kind)return;
       const where=whereOf(t.startDir,roughNow());
-      const event={kind,at:Date.now(),ms:Math.round(kind==='hold'||kind==='squish'?clock()-(t.since||t.t):ms),mood:touchMood(resident.state),sound:heard,where};
+      // Quick taps in a row become one pattern, told once they stop.
+      if(kind==='poke'){
+        if(taps&&clock()-taps.last<650){taps.count++;taps.last=clock();clearTimeout(taps.timer);}
+        else taps={count:1,last:clock(),where,heard,timer:null};
+        const flush=taps;flush.timer=setTimeout(()=>{if(taps===flush)taps=null;
+          const ev={kind:flush.count>=2?'taps':'poke',at:Date.now(),ms:0,mood:touchMood(resident.state),sound:flush.heard,where:flush.where,...(flush.count>=2?{count:flush.count}:{})};
+          if(flush.count>=3)move('wiggle','reflex');remember(ev);onTouch?.(ev);},700);flush.timer?.unref?.();
+        return;
+      }
+      const event={kind,at:Date.now(),ms:Math.round(['hold','squish','scritch','spread'].includes(kind)?clock()-(t.since||t.t):ms),mood:touchMood(resident.state),sound:heard,where};
       if(kind==='pet'){event.shape=strokeShape(t.pts);event.pace=paceOf(t.pts,c.getBoundingClientRect?.().width||300);if(t.dodged)event.dodged=true;}
       remember(event);
       onTouch?.(event);
@@ -240,33 +256,51 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
         // A second finger: a pinch squish.
         clearTimeout(holdTimer);const [a,b]=[...pointers.values()];
         g.pinch=Math.hypot(a.x-b.x,a.y-b.y);if(g.mode==='hold')renderer?.lean(null,false);
-        if(g.mode!=='squish'){g.mode='squish';g.since=clock();g.heard=sound('squish');}
+        if(g.mode!=='squish'){g.mode='squish';g.since=clock();g.heard=sound('squish');bedStart('squish');clearInterval(buzzTimer);}
         return;
       }
       if(g)return;
       touching=true;
       g={x:e.clientX,y:e.clientY,t:clock(),moved:0,mode:null,dir,startDir:dir,pts:[{x:e.clientX,y:e.clientY,t:clock()}]};
       clearTimeout(holdTimer);
-      holdTimer=setTimeout(()=>{if(g&&!g.mode&&g.moved<14){g.mode='hold';g.since=clock();g.holdY=g.y;renderer?.lean(g.dir,true);g.heard=sound('hold');clearInterval(humTimer);humTimer=setInterval(()=>{if(g?.mode==='hold')sound('hold');else clearInterval(humTimer);},7000);humTimer?.unref?.();}},450);
+      holdTimer=setTimeout(()=>{if(g&&!g.mode&&g.moved<14){g.mode='hold';g.since=clock();g.holdY=g.y;g.holdX=g.x;g.rub=0;renderer?.lean(g.dir,true);g.heard=sound('hold');bedStart('hold');buzz('beat');clearInterval(humTimer);humTimer=setInterval(()=>{if(g?.mode==='hold')sound('hold');else clearInterval(humTimer);},7000);humTimer?.unref?.();}},450);
     });
     c.addEventListener('pointermove',e=>{
       if(!g||!pointers.has(e.pointerId))return;
       pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(pointers.size===2&&g.pinch){
         const [a,b]=[...pointers.values()],now=Math.hypot(a.x-b.x,a.y-b.y);
-        renderer?.press(g.dir,true,Math.max(0.2,Math.min(1,(g.pinch-now)/Math.max(40,g.pinch)*2)));return;
+        // Fingers moving apart stretch the shape instead of squishing it.
+        if(now>g.pinch*1.25&&g.mode!=='spread'){g.mode='spread';renderer?.press(null,false);move('stretch','reflex');bedStart('spread');g.heard=sound('squish');return;}
+        if(g.mode==='spread'){bed.level(Math.min(1,(now-g.pinch)/Math.max(60,g.pinch)));return;}
+        renderer?.press(g.dir,true,Math.max(0.2,Math.min(1,(g.pinch-now)/Math.max(40,g.pinch)*2)));bed.level(Math.min(1,(g.pinch-now)/Math.max(40,g.pinch)*2));return;
       }
       g.moved+=Math.hypot(e.clientX-g.x,e.clientY-g.y);g.x=e.clientX;g.y=e.clientY;
       g.pts.push({x:e.clientX,y:e.clientY,t:clock()});if(g.pts.length>400)g.pts.splice(1,1);
       const dir=renderer?.hit(e.clientX,e.clientY)||g.dir;
-      if(g.mode==='hold'){
-        // Resting still is a hold; pushing down from there squishes it flat.
-        if(e.clientY-g.holdY>18){g.mode='squish';clearInterval(humTimer);renderer?.lean(null,false);g.heard=sound('squish');}
-        else return;
+      if(g.mode==='hold'||g.mode==='scritch'){
+        // Resting still is a hold; pushing down from there squishes it flat; small circles in place are scritches.
+        // Phones don't report how hard a finger presses, so a squish is a clear gesture, not pressure:
+        // a deliberate slide down. A firm, still hold that rolls or drifts a little stays a hold.
+        const down=e.clientY-g.holdY,side=Math.abs(e.clientX-g.holdX),need=clock()-g.since>2000?64:44;
+        if(g.mode==='hold'&&down>need&&side<down*0.7){g.mode='squish';clearInterval(humTimer);clearInterval(buzzTimer);renderer?.lean(null,false);g.heard=sound('squish');bedStart('squish');}
+        else{
+          const step=g.pts.length>1?Math.hypot(e.clientX-g.pts.at(-2).x,e.clientY-g.pts.at(-2).y):0;
+          // Scritches need real rubbing in the last second and a half, so a resting finger's tiny jitter never adds up.
+          const now=clock();if(step>=1.5&&Math.hypot(e.clientX-g.holdX,e.clientY-g.holdY)<45)g.rubs=(g.rubs||[]).concat([[now,step]]);
+          g.rubs=(g.rubs||[]).filter(r=>now-r[0]<1500);g.rub=g.rubs.reduce((t,r)=>t+r[1],0);
+          if(g.mode==='hold'&&g.rub>90){g.mode='scritch';clearInterval(humTimer);bedStart('scritch');buzz('purr');g.heard=sound('pet');}
+          if(g.mode==='scritch'){const now=clock();bed.level(Math.min(1,step/12));if(now-lastPurr>1400){lastPurr=now;g.heard=sound('pet');}}
+          return;
+        }
       }
-      if(g.mode==='squish'){renderer?.press(dir,true,Math.max(0.3,Math.min(1,(e.clientY-(g.holdY??g.y))/90)));return;}
+      if(g.mode==='squish'){const lv=Math.max(0.3,Math.min(1,(e.clientY-(g.holdY??g.y))/90));renderer?.press(dir,true,lv);bed.level(lv);return;}
       if(g.moved>=14){
         clearTimeout(holdTimer);g.dir=dir;renderer?.stroke(dir);
+        if(!g.purring){g.purring=true;bedStart('pet');}
+        const last=g.pts.at(-2),speed=last?Math.hypot(e.clientX-last.x,e.clientY-last.y)/Math.max(8,g.pts.at(-1).t-last.t):0;bed.level(Math.min(1,speed/1.2));
+        // A circle traced in a stroke makes the shape turn with it, now and then.
+        if(g.pts.length>24&&!g.swirled&&strokeShape(g.pts.slice(-30))==='circle'){g.swirled=true;move('spin','reflex');}
         const now=clock();if(now-lastPurr>900){lastPurr=now;g.petted=true;g.heard=sound('pet');}
         // Ticklish: a quick back-and-forth makes them dodge, once a touch, at most every few seconds.
         if(ticklish&&!g.dodged&&now-lastDodge>3500&&isTickle(g.pts,c.getBoundingClientRect?.().width||300)){g.dodged=true;lastDodge=now;move('dodge','reflex');}
@@ -294,7 +328,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
     const caption=consent.share==='private'&&!debug?shortName+' is keeping this private right now.':
       [shortName,(consent.share==='label'||consent.share==='full'||debug)&&self?.label?(self.labels?.length>1?self.labels.map(l=>'“'+l+'”').join(' + '):'“'+self.label+'”'):'',(consent.share==='full'||debug)&&self?.report?self.report:''].filter(Boolean).join(' · ');
     node(box,'p',caption).className='amoeba-caption';
-    if(canvas&&renderer)node(box,'small','Tap to poke · stroke to pet · hold to be held').className='amoeba-touch-hint';
+    if(canvas&&renderer)node(box,'small','Tap · stroke · hold · rub in place · pinch or spread').className='amoeba-touch-hint';
     if(!renderer)node(box,'small','Looks '+describeVisual(look.visual)+'.');
     // Everyday states, in the resident's own words, with the current one ringed.
     // Names show only when the resident shares labels; otherwise just their colours.
@@ -358,7 +392,8 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
       const l=node(tools,'label','');const tick=node(l,'input','');tick.type='checkbox';if(tick.style)tick.style.width='auto';
       tick.checked=soundOn();node(l,'span',' Sounds when touched');
       tick.onchange=()=>{try{storage().setItem(soundSlot,tick.checked?'on':'off');}catch{}};
-      node(tools,'small','Tap to poke. Stroke to pet: the shape, speed and place of each stroke reach '+shortName+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and then slide your finger down, or pinch with two fingers. '+shortName+' hears about it with your next message, and a touch fades over about a minute.');
+      {const bl=node(tools,'label','');const bb=node(bl,'input','');bb.type='checkbox';if(bb.style)bb.style.width='auto';bb.checked=(()=>{try{return storage().getItem(buzzSlot)!=='off';}catch{return true;}})();node(bl,'span',' A soft buzz while held (phones that can vibrate)');bb.onchange=()=>{try{storage().setItem(buzzSlot,bb.checked?'on':'off');}catch{}};}
+      node(tools,'small','Tap to poke. Stroke to pet: the shape, speed and place of each stroke reach '+shortName+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and then slide your finger clearly down, or pinch with two fingers (a firm, still hold stays a hold); spread two fingers apart to stretch. Rub small circles in place for scritches, tap a few times quickly for a drum, or trace a circle while petting. Holding, petting, scritching and squishing keep humming or purring until you let go. '+shortName+' hears about it with your next message, and a touch fades over about a minute.');
       // Their body: reflexes and habit moves. Theirs to change from a reply; their person can see and switch them here.
       const bbox=node(tools,'details','');
       node(bbox,'summary',shortName+'’s body · '+(ticklish?'ticklish':'not ticklish')+(wander?' · moves on their own':''));

@@ -5,11 +5,12 @@
 // they say so with a feel tag, and the new colour melts in slowly.
 
 const clamp=(n,lo=0,hi=1)=>Math.min(hi,Math.max(lo,n));
-export const touchKinds={poke:'poked',pet:'petted',squish:'squished',hold:'held'};
+export const touchKinds={poke:'poked',pet:'petted',squish:'squished',hold:'held',taps:'tapped',scritch:'scritched',spread:'stretched'};
 
 // A tap is a poke, a stroke across the body is a pet, a finger resting still is a hold,
 // and holding then pushing down (or pinching with two fingers) is a squish.
-export function classify({ms,moved,held,squished}){
+export function classify({ms,moved,held,squished,mode}){
+  if(mode==='scritch'||mode==='spread')return mode;
   if(squished)return 'squish';
   if(held)return 'hold';
   if(moved>=24&&ms>=180)return 'pet';
@@ -232,6 +233,58 @@ export function renderNotes(notes,{rate=44100,volume=0.8,seed=7}={}){
 }
 
 // Plays a sound on a shared AudioContext made on the first touch (browsers allow sound only after one).
+// A sound that lasts as long as the touch does: a low hum while held, a purr while petted or scritched,
+// a squeezed note while squished. It follows the finger (level 0 to 1) and fades out when the finger lets go.
+// Everything stays low and warm, far under the 1400 Hz cap.
+export const SUSTAIN={
+  hold:{happy:220,calm:196,sleepy:165,grumpy:147,stressed:233},
+  pet:{happy:131,calm:117,sleepy:98,grumpy:92,stressed:139},
+  squish:{happy:262,calm:233,sleepy:196,grumpy:175,stressed:294}
+};
+export function sustainPlan(kind,mood){
+  const k=kind==='scritch'?'pet':kind==='spread'?'squish':kind;
+  const f=(SUSTAIN[k]||SUSTAIN.hold)[mood]||(SUSTAIN[k]||SUSTAIN.hold).calm;
+  // purr: a low tone pulsed about 24 times a second; hum: a slow double beat like a heartbeat.
+  if(k==='pet')return {f,partial:f*2,pulse:kind==='scritch'?18:24,depth:0.75,gain:0.16,vib:0};
+  if(k==='squish')return {f,partial:f*1.5,pulse:6,depth:0.3,gain:0.14,vib:3};
+  return {f,partial:f*2,pulse:1.15,depth:0.55,gain:0.13,vib:0.6};
+}
+export function createSustain({Audio=globalThis.AudioContext||globalThis.webkitAudioContext}={}){
+  let ctx=null,nodes=null;
+  function stop(fade=0.3){
+    if(!nodes||!ctx)return;const n=nodes;nodes=null;const t=ctx.currentTime;
+    try{n.out.gain.cancelScheduledValues(t);n.out.gain.setValueAtTime(n.out.gain.value,t);n.out.gain.linearRampToValueAtTime(0,t+fade);for(const o of n.osc)o.stop(t+fade+0.05);}catch{}
+  }
+  return {
+    start(kind,mood){
+      if(!Audio)return false;
+      try{
+        ctx=ctx||new Audio();if(ctx.state==='suspended')ctx.resume?.();
+        stop(0.12);
+        const p=sustainPlan(kind,mood),t=ctx.currentTime;
+        const out=ctx.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(p.gain,t+0.25);out.connect(ctx.destination);
+        const body=ctx.createGain();body.gain.value=1-p.depth/2;body.connect(out);
+        const tone=ctx.createOscillator();tone.type='sine';tone.frequency.value=Math.min(1400,p.f);
+        const over=ctx.createOscillator();over.type='triangle';over.frequency.value=Math.min(1400,p.partial);
+        const overGain=ctx.createGain();overGain.gain.value=0.18;
+        tone.connect(body);over.connect(overGain);overGain.connect(body);
+        const lfo=ctx.createOscillator();lfo.frequency.value=p.pulse;const lfoGain=ctx.createGain();lfoGain.gain.value=p.depth/2;lfo.connect(lfoGain);lfoGain.connect(body.gain);
+        const osc=[tone,over,lfo];
+        if(p.vib){const v=ctx.createOscillator();v.frequency.value=p.vib;const vg=ctx.createGain();vg.gain.value=p.f*0.012;v.connect(vg);vg.connect(tone.frequency);osc.push(v);}
+        for(const o of osc)o.start(t);
+        nodes={out,tone,over,osc,plan:p};
+        return true;
+      }catch{nodes=null;return false;}
+    },
+    // How hard or fast the touch is right now: louder and a touch higher when quick, softer when still.
+    level(x){
+      if(!nodes||!ctx)return;const v=clamp(x,0,1),t=ctx.currentTime,p=nodes.plan;
+      try{nodes.out.gain.setTargetAtTime(p.gain*(0.35+0.65*v),t,0.08);nodes.tone.frequency.setTargetAtTime(Math.min(1400,p.f*(1+0.06*v)),t,0.1);}catch{}
+    },
+    stop,
+    get on(){return Boolean(nodes);}
+  };
+}
 export function createVoice({Audio=globalThis.AudioContext||globalThis.webkitAudioContext}={}){
   let ctx=null;
   return {
@@ -301,7 +354,10 @@ export function describeTouch(e,now=Date.now(),{name='your person',ago:showAgo=t
   let what;
   if(e.kind==='pet')what='a '+pace+(e.shape||'stroke')+(e.where?' across '+e.where:'');
   else if(e.kind==='poke')what=e.where?'a poke on '+e.where:'a poke';
-  else if(e.kind==='hold')what=name+' holding you, a finger resting on '+where+' for '+secs+' s';
+  else if(e.kind==='hold')what=(secs>=10?name+' holding you for a long, steady while, a finger resting on ':name+' holding you, a finger resting on ')+where+' for '+secs+' s';
+  else if(e.kind==='taps')what=(e.count||2)+' quick taps'+(e.where?' on '+e.where:'')+(e.count>=4?', like drumming fingers':'');
+  else if(e.kind==='scritch')what='scritches'+(e.where?' on '+e.where:'')+', a finger rubbing small circles for '+secs+' s';
+  else if(e.kind==='spread')what='two fingers spreading you open, stretching you'+(secs>=2?' for '+secs+' s':'');
   else what='a squish'+(e.where?' from '+e.where:'')+(secs>=2?', held '+secs+' s':'');
   if(!showAgo)return what;
   const ago=now-(e.at||now);

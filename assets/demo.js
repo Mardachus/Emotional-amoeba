@@ -85,7 +85,7 @@ function draw(){
   panel.draw(view,{onChange:()=>draw()});
 
   node(app,'h2','Touch them');
-  node(app,'p','Tap to poke. Stroke to pet: the shape of the stroke (zigzag, circle, long stroke), its pace and where it landed all reach '+companion+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and slide down, or pinch with two fingers. A quick back-and-forth tickles, and '+companion+' dodges unless they’ve switched that off. A touch fades over about a minute.');
+  node(app,'p','Tap to poke. Stroke to pet: the shape of the stroke (zigzag, circle, long stroke), its pace and where it landed all reach '+companion+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and slide clearly down, or pinch with two fingers; a firm, still hold stays a hold. Rub small circles for scritches, tap quickly a few times for a drum, or spread two fingers to stretch them. The sound lasts until you let go. A quick back-and-forth tickles, and '+companion+' dodges unless they’ve switched that off. A touch fades over about a minute.');
   node(app,'p','This is the note '+companion+' would get with your next message:');
   const tn=node(app,'pre',touches.length?describeTouches(touches,{name:person}):'(Touch the amoeba and it shows here.)');tn.id='touch-note';
   node(app,'button','Clear touches',()=>{touches=[];tn.textContent='(Touch the amoeba and it shows here.)';});
