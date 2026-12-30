@@ -85,14 +85,14 @@ function draw(){
   panel.draw(view,{onChange:()=>draw()});
 
   node(app,'h2','Touch them');
-  node(app,'p','Tap to poke. Stroke to pet: the shape of the stroke (zigzag, circle, long stroke), its pace and where it landed all reach '+companion+'. Rest a finger still to hold: the shape leans into it and warms the longer you stay. To squish, hold and slide down, or pinch with two fingers. A quick back-and-forth tickles, and '+companion+' dodges unless they’ve switched that off. A touch fades over about a minute.');
+  node(app,'p','Tap to poke. Stroke to pet: the shape of the stroke (zigzag, circle, long stroke), its pace and where it landed all reach '+companion+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and slide down, or pinch with two fingers. A quick back-and-forth tickles, and '+companion+' dodges unless they’ve switched that off. A touch fades over about a minute.');
   node(app,'p','This is the note '+companion+' would get with your next message:');
   const tn=node(app,'pre',touches.length?describeTouches(touches,{name:person}):'(Touch the amoeba and it shows here.)');tn.id='touch-note';
   node(app,'button','Clear touches',()=>{touches=[];tn.textContent='(Touch the amoeba and it shows here.)';});
   node(app,'p','The voice answering your touch is made in your browser, with no sound files. '+companion+' tunes it from a reply ([[voice: happy pitch=900]]), picks the creature voice, the sea voice or chimes, or chooses silence ([[voice: off]]). Amoeba settings → '+companion+'’s voice has the sliders. Sounds when touched can be turned off there too.');
 
   node(app,'h2','Let them move');
-  node(app,'p','Each button sends the line '+companion+' would write: [[move: bounce]] anywhere in a reply. Moving on their own now and then is off until you turn it on under Amoeba settings → '+companion+'’s body. History, under the colour chips, keeps their feelings, your touches and their moves.');
+  node(app,'p','Each button sends the line '+companion+' would write: [[move: bounce]] anywhere in a reply. Moving on their own now and then is off until you turn it on under Amoeba settings → '+companion+'’s body. Feelings history, at the bottom of the amoeba, keeps their feelings, your touches and their moves, with times.');
   const mv=node(app,'div','');mv.className='feelings';
   for(const name of Object.keys(MOVES))node(mv,'button',name,()=>{panel.fromReply('[[move: '+name+']]',parsed);});
 

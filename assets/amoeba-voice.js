@@ -81,6 +81,8 @@ export function rowForState(table,state={}){
 export function compose(row,kind='poke',{rand=Math.random,intensity=1}={}){
   const r={...row};
   if(kind==='pet'){r.syllables=Math.round(r.syllables*1.6+1);r.length*=1.4;r.rate*=0.75;r.squish=Math.min(1,r.squish+0.2);if(!r.trill){r.trill=10;r.trillDepth=0.4;}}
+  // Being held: a slow, low, warm hum, never bright or chirpy.
+  if(kind==='hold'){r.syllables=2;r.length=Math.max(r.length*2.2,0.45);r.rate=Math.min(r.rate,1.6);r.pitch*=0.7;r.range=Math.min(r.range,1);r.chirp=0;r.trill=0;r.clicks=0;r.clicktrain=0;r.whistle=0;r.drip=0;r.still=Math.max(r.still,0.85);r.loud*=0.55;r.breath=Math.max(r.breath,0.15);}
   if(kind==='squish'){r.syllables+=1;r.squish=Math.min(1,r.squish+0.35);r.bloop+=2;r.length*=1.6;r.rate*=0.75;}
   const n=clamp(Math.round(r.syllables),1,14),g=0.3*r.loud*clamp(intensity,0.2,1.2),wander=1-r.still;
   if(row.snore>0&&kind==='pet')return snoreNotes(row,g);

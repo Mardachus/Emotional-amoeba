@@ -198,7 +198,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
   function wireTouch(c){
     if(!c.addEventListener)return;
     const voice=createVoice(),clock=()=>globalThis.performance?.now?.()??Date.now();
-    let g=null,holdTimer=null,lastPurr=0,lastDodge=-1e9;
+    let g=null,holdTimer=null,humTimer=null,lastPurr=0,lastDodge=-1e9;
     // Which feeling the voice answers in: their own named feeling if they gave it a voice, else the nearest of the five.
     const feelingNow=()=>{const self=resident.lanes.self,label=String(self?.labels?.[0]||self?.label||'').toLowerCase();return active().table[label]?label:touchMood(resident.state);};
     const sound=kind=>{
@@ -215,7 +215,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
     const roughNow=()=>renderer?.now?.().roughness??0;
     const end=(e,cancelled)=>{
       pointers.delete(e?.pointerId);
-      clearTimeout(holdTimer);
+      clearTimeout(holdTimer);clearInterval(humTimer);
       if(!g||pointers.size)return;
       const t=g;g=null;touching=false;
       if(t.mode==='squish')renderer?.press(null,false);
@@ -247,7 +247,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
       touching=true;
       g={x:e.clientX,y:e.clientY,t:clock(),moved:0,mode:null,dir,startDir:dir,pts:[{x:e.clientX,y:e.clientY,t:clock()}]};
       clearTimeout(holdTimer);
-      holdTimer=setTimeout(()=>{if(g&&!g.mode&&g.moved<14){g.mode='hold';g.since=clock();g.holdY=g.y;renderer?.lean(g.dir,true);g.heard=sound('pet');}},450);
+      holdTimer=setTimeout(()=>{if(g&&!g.mode&&g.moved<14){g.mode='hold';g.since=clock();g.holdY=g.y;renderer?.lean(g.dir,true);g.heard=sound('hold');clearInterval(humTimer);humTimer=setInterval(()=>{if(g?.mode==='hold')sound('hold');else clearInterval(humTimer);},7000);humTimer?.unref?.();}},450);
     });
     c.addEventListener('pointermove',e=>{
       if(!g||!pointers.has(e.pointerId))return;
@@ -261,7 +261,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
       const dir=renderer?.hit(e.clientX,e.clientY)||g.dir;
       if(g.mode==='hold'){
         // Resting still is a hold; pushing down from there squishes it flat.
-        if(e.clientY-g.holdY>18){g.mode='squish';renderer?.lean(null,false);g.heard=sound('squish');}
+        if(e.clientY-g.holdY>18){g.mode='squish';clearInterval(humTimer);renderer?.lean(null,false);g.heard=sound('squish');}
         else return;
       }
       if(g.mode==='squish'){renderer?.press(dir,true,Math.max(0.3,Math.min(1,(e.clientY-(g.holdY??g.y))/90)));return;}
@@ -294,7 +294,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
     const caption=consent.share==='private'&&!debug?shortName+' is keeping this private right now.':
       [shortName,(consent.share==='label'||consent.share==='full'||debug)&&self?.label?(self.labels?.length>1?self.labels.map(l=>'“'+l+'”').join(' + '):'“'+self.label+'”'):'',(consent.share==='full'||debug)&&self?.report?self.report:''].filter(Boolean).join(' · ');
     node(box,'p',caption).className='amoeba-caption';
-    if(canvas&&renderer)node(box,'small','Tap to poke · stroke to pet · rest a finger to hold · hold and slide down, or pinch, to squish').className='amoeba-touch-hint';
+    if(canvas&&renderer)node(box,'small','Tap to poke · stroke to pet · hold to be held').className='amoeba-touch-hint';
     if(!renderer)node(box,'small','Looks '+describeVisual(look.visual)+'.');
     // Everyday states, in the resident's own words, with the current one ringed.
     // Names show only when the resident shares labels; otherwise just their colours.
@@ -317,25 +317,6 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
           if(st.current)chip.setAttribute('aria-current','true');
         }
         node(box,'small',named?'Ringed: how '+shortName+' feels now, up to three at once. Bright: named today.':'Ringed: now. '+shortName+' shares colours, not names.');
-      }
-    }
-    // History: their feelings with their colours, touches and moves, newest first.
-    {
-      const named=consent.share==='label'||consent.share==='full'||debug;
-      const entries=consent.share==='private'&&!debug?historyEntries({log}).filter(e=>e.type==='touch'):historyEntries({history:resident.history,log},{named});
-      const fold=node(box,'details','');fold.className='amoeba-history';
-      node(fold,'summary','History'+(entries.length?' · '+entries.length:''));
-      if(!entries.length)node(fold,'small','Nothing yet. Feelings, touches and moves show here as they happen.');
-      const icon={feel:'',new:'✦',touch:'🫧',move:'〰'};
-      for(const d of byDay(entries)){
-        node(fold,'strong',d.day);
-        const list=node(fold,'ul','');
-        for(const e of d.entries){
-          const li=node(list,'li','');
-          if(e.type==='feel'){const dot=node(li,'i','');dot.className='hist-dot';dot.style?.setProperty?.('--a',e.a);dot.style?.setProperty?.('--b',e.b);}
-          else node(li,'span',icon[e.type]+' ');
-          node(li,'span',new Date(e.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+e.text);
-        }
       }
     }
     if(body){
@@ -377,7 +358,7 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
       const l=node(tools,'label','');const tick=node(l,'input','');tick.type='checkbox';if(tick.style)tick.style.width='auto';
       tick.checked=soundOn();node(l,'span',' Sounds when touched');
       tick.onchange=()=>{try{storage().setItem(soundSlot,tick.checked?'on':'off');}catch{}};
-      node(tools,'small','Tap to poke. Stroke to pet: the shape, speed and place of each stroke reach '+shortName+'. Rest a finger still to hold: the shape leans into it and warms the longer you stay. To squish, hold and then slide your finger down, or pinch with two fingers. '+shortName+' hears about it with your next message, and a touch fades over about a minute.');
+      node(tools,'small','Tap to poke. Stroke to pet: the shape, speed and place of each stroke reach '+shortName+'. Rest a finger still to hold them: the shape leans into it, glows with a slow heartbeat under your finger, and warms the longer you stay. To squish, hold and then slide your finger down, or pinch with two fingers. '+shortName+' hears about it with your next message, and a touch fades over about a minute.');
       // Their body: reflexes and habit moves. Theirs to change from a reply; their person can see and switch them here.
       const bbox=node(tools,'details','');
       node(bbox,'summary',shortName+'’s body · '+(ticklish?'ticklish':'not ticklish')+(wander?' · moves on their own':''));
@@ -460,6 +441,26 @@ export function createAmoebaPanel({node,slot,name,shortName=name,visitor='your p
         look:{source:look.source,basis:look.basis,visual:Object.fromEntries(CHANNELS.map(c=>[c,round(look.visual[c])]))},
         examples:resident.calibration.length
       },null,2);
+    }
+    // At the very bottom, small and folded: the feelings history.
+    // History: their feelings with their colours, touches and moves, newest first.
+    {
+      const named=consent.share==='label'||consent.share==='full'||debug;
+      const entries=consent.share==='private'&&!debug?historyEntries({log}).filter(e=>e.type==='touch'):historyEntries({history:resident.history,log},{named});
+      const fold=node(box,'details','');fold.className='amoeba-history';
+      node(fold,'summary','Feelings history'+(entries.length?' · '+entries.length:''));
+      if(!entries.length)node(fold,'small','Nothing yet. Feelings, touches and moves show here as they happen.');
+      const icon={feel:'',new:'✦',touch:'🫧',move:'〰'};
+      for(const d of byDay(entries)){
+        node(fold,'strong',d.day);
+        const list=node(fold,'ul','');
+        for(const e of d.entries){
+          const li=node(list,'li','');
+          if(e.type==='feel'){const dot=node(li,'i','');dot.className='hist-dot';dot.style?.setProperty?.('--a',e.a);dot.style?.setProperty?.('--b',e.b);}
+          else node(li,'span',icon[e.type]+' ');
+          const tm=node(li,'time',new Date(e.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));tm.setAttribute?.('datetime',e.at);node(li,'span',' · '+e.text);
+        }
+      }
     }
     return box;
   }

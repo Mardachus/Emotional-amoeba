@@ -168,7 +168,7 @@ export function createAmoeba(canvas,visual,{reducedMotion=false,background=[0.07
   // Colour melding: the colours it is leaving, and how far the new ones have spread (0 to 1).
   let from={hue:visual.hue,hue2:visual.hue2},meld=1,meldSeconds=8;
   // Touch springs: a dent and a flattening that bounce back, a stroke that ripples, a glow that fades.
-  const touch={dir:[0,0,1],dent:0,dentV:0,squash:0,squashV:0,hold:false,level:1,stroke:0,glow:0,lean:0,leaning:false,warm:0};
+  const touch={dir:[0,0,1],dent:0,dentV:0,squash:0,squashV:0,hold:false,level:1,stroke:0,glow:0,lean:0,leaning:false,warm:0,heldFor:0,phase:0,beat:0};
   const gap=(a,b)=>Math.abs(((b-a+1.5)%1)-0.5);
   // Moves the resident chooses themselves: each runs for a moment and settles back.
   const MOVES={bounce:1.2,wiggle:1.1,scoot:1.6,lean:2.2,spin:1.2,shiver:0.9,stretch:1.4,dodge:1.6};
@@ -199,6 +199,12 @@ export function createAmoeba(canvas,visual,{reducedMotion=false,background=[0.07
     // What is left of a touch fades over about a minute, not all at once.
     touch.warm*=Math.exp(-dt*(touch.leaning?0:1/22));
     touch.glow=Math.max(touch.glow*Math.exp(-dt*(touch.hold||touch.leaning?0.3:0.9)),touch.warm*0.55);
+    // While held: a slow heartbeat of light under the finger, softer and steadier the longer it stays.
+    if(touch.leaning){
+      touch.heldFor+=dt;const settle=Math.min(1,touch.heldFor/40),period=1.05+0.5*settle;
+      touch.phase=(touch.phase+dt/period)%1;const p=touch.phase;
+      touch.beat=(0.32-0.14*settle)*(Math.exp(-(((p-0.06)/0.06)**2))+0.6*Math.exp(-(((p-0.28)/0.06)**2)));
+    }else{touch.heldFor=0;touch.beat*=Math.exp(-dt*4);}
   }
   function draw(t){
     if(stopped)return;
@@ -229,7 +235,7 @@ export function createAmoeba(canvas,visual,{reducedMotion=false,background=[0.07
     gl.uniform1f(U.meld,meld);
     const soft=reducedMotion?0.35:1;
     gl.uniform3fv(U.tdir,touch.dir);gl.uniform1f(U.dent,touch.dent*soft);gl.uniform1f(U.squash,(Math.max(0,touch.squash)+mv.squash)*soft);gl.uniform2f(U.off,mv.ox*soft,mv.oy*soft);gl.uniform1f(U.wig,mv.wig*soft);
-    gl.uniform1f(U.stroke,(touch.stroke+mv.shake)*soft);gl.uniform1f(U.glow,touch.glow);gl.uniform1f(U.lean,Math.min(1.4,touch.lean+mv.lean)*soft);
+    gl.uniform1f(U.stroke,(touch.stroke+mv.shake)*soft);gl.uniform1f(U.glow,Math.min(1.3,touch.glow+touch.beat));gl.uniform1f(U.lean,Math.min(1.4,touch.lean+mv.lean)*soft);
     gl.uniform1f(U.blend,current.blend);gl.uniform1f(U.light,current.light);gl.uniform1f(U.sat,current.saturation);
     // Halo first (only shows when the inner light is high), then the far side
     // with the light seen through the body, then the near side's glassy skin.

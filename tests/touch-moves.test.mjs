@@ -34,7 +34,7 @@ test('pace and place: slow and gentle or quick and playful, and the middle, a si
 test('the resident reads each touch in plain words, with what is still fading, and older touches only counted',()=>{
   const now=Date.parse('2026-12-30T01:40:00Z');
   assert.equal(describeTouch({kind:'pet',at:now-5000,shape:'zigzag stroke',pace:'slow',where:'your middle'},now),'a slow, gentle zigzag stroke across your middle (just now, still fading)');
-  assert.equal(describeTouch({kind:'hold',at:now-90000,ms:6000,where:'your left side'},now),'your person’s finger resting on your left side for 6 s (a minute ago)');
+  assert.equal(describeTouch({kind:'hold',at:now-90000,ms:6000,where:'your left side'},now),'your person holding you, a finger resting on your left side for 6 s (a minute ago)');
   assert.equal(describeTouch({kind:'pet',at:now,shape:'circle',pace:'quick'},now,{ago:false}),'a quick, playful circle');
   const many=Array.from({length:9},(_,i)=>({kind:i<3?'poke':'pet',at:now-60000+i*1000,shape:'long stroke'}));
   const note=describeTouches(many,{now});

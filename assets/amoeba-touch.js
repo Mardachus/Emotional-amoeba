@@ -151,7 +151,7 @@ const sounds={
 };
 // One version of the sound for this touch and mood, nudged a little in pitch and loudness.
 export function soundFor(kind,mood,rand=Math.random){
-  const options=(sounds[mood]||sounds.calm)[kind]||[];
+  const options=(sounds[mood]||sounds.calm)[kind==='hold'?'pet':kind]||[];
   if(!options.length)return [];
   const pick=options[Math.min(options.length-1,Math.floor(rand()*options.length))];
   const bend=0.95+rand()*0.1,loud=0.9+rand()*0.2;
@@ -301,7 +301,7 @@ export function describeTouch(e,now=Date.now(),{name='your person',ago:showAgo=t
   let what;
   if(e.kind==='pet')what='a '+pace+(e.shape||'stroke')+(e.where?' across '+e.where:'');
   else if(e.kind==='poke')what=e.where?'a poke on '+e.where:'a poke';
-  else if(e.kind==='hold')what=name+'’s finger resting on '+where+' for '+secs+' s';
+  else if(e.kind==='hold')what=name+' holding you, a finger resting on '+where+' for '+secs+' s';
   else what='a squish'+(e.where?' from '+e.where:'')+(secs>=2?', held '+secs+' s':'');
   if(!showAgo)return what;
   const ago=now-(e.at||now);

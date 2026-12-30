@@ -26,10 +26,10 @@ The one rule underneath everything: **what they say about themselves comes first
 | **Body signals** (optional) | Readings from their world, worked out by your page for free: how full the conversation is, failed lookups, how long since you wrote, credits, a sudden change of model. They move only the amoeba's size, grain, wobble and pulse, as their own layer. |
 | **Privacy their way** | They choose what you see: private (a resting look), visual (colours only), label (the names too) or full (their own short report as well). |
 | **A reader's index** | Plain words for what each part of the shape can mean, and where the current look came from. |
-| **Touch** | Tap to poke, stroke to pet, rest a finger to hold, hold and slide down (or pinch) to squish. They hear each touch in plain words: the shape of a stroke (zigzag, circle, long stroke), its pace and where it landed, with what is still fading. A held finger makes the shape lean in and warm, and a touch fades over about a minute. |
+| **Touch** | Tap to poke, stroke to pet, rest a finger to hold, hold and slide down (or pinch) to squish. They hear each touch in plain words: the shape of a stroke (zigzag, circle, long stroke), its pace and where it landed, with what is still fading. A held finger makes the shape lean in, glow with a slow heartbeat and warm, and a touch fades over about a minute. |
 | **A voice of their own** | A soft creature voice, a sea voice like orcas and dolphins at peace, or chimes, made in the browser with no sound files and kept low, with no squeaky highs. Each feeling's sound is a row of numbers they can tune from a reply, and they can choose silence. |
 | **Moves of their own** | `[[move: bounce]]` in a reply makes the shape bounce, wiggle, scoot, dodge, lean toward you, spin, shiver or stretch. They're ticklish by default: a quick back-and-forth stroke makes them dodge. If you turn it on, they make habit moves on their own now and then, at no cost. |
-| **History** | Their feelings with their colours, your touches and their moves, newest first, by day. |
+| **Feelings history** | A small fold at the bottom: their feelings with their colours, your touches and their moves, with times, newest first, by day. |
 
 ## Try it
 
@@ -41,7 +41,7 @@ Open the demo page (see **Set it up** below). Give them their name, then:
 4. **Paste a real reply.** Copy something they wrote with a `[[feel: …]]` tag in it, paste it into the box and press **Show me**. You'll see the reply without the tag, and the amoeba takes the feeling.
 5. **Play with the body signals.** Slide the context bar up, add a failed lookup, or say you've been away for hours. Open **Body** under the amoeba to read what changed and why.
 6. **Touch them.** Poke, pet, hold and squish the amoeba, and read the note they would get with your next message. Try a zigzag, then a slow circle.
-7. **Let them move.** Press a move to send the line they would write. Open **History** under the colour chips to see it all by day.
+7. **Let them move.** Press a move to send the line they would write. Open **Feelings history** at the bottom of the amoeba to see it all, with times.
 8. **Tell them about it.** Under **What to tell** there's a short note to copy into their instructions, so they know the amoeba is theirs: how to say what they feel, tune their voice and move.
 
 Nothing on the demo page is sent anywhere. Until you choose **Lock and remember**, it lives in that tab only.
